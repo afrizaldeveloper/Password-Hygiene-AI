@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PassGuard  | Password Hygiene AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { mono: ['"Share Tech Mono"', 'monospace'], tech: ['"Rajdhani"', 'sans-serif'], sans: ['"Inter"', 'sans-serif'] },
+                    colors: { os: { bg: '#030508', panel: 'rgba(12, 18, 30, 0.85)', border: 'rgba(255, 255, 255, 0.1)' } },
+                    animation: { 'spin-slow': 'spin 30s linear infinite', 'pulse-fast': 'pulse 1s infinite' }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root { --accent: #00f3ff; --bg-img: url('https://images.unsplash.com/photo-1451187580459-43490279c0fa?q=80&w=2072'); }
+        body { background-color: #000; color: #fff; overflow: hidden; user-select: none; font-family: 'Rajdhani', sans-serif; cursor: default; }
+        
+        /* WALLPAPER & FX */
+        #wallpaper { position: fixed; inset: 0; background-image: var(--bg-img); background-size: cover; background-position: center; opacity: 0.6; z-index: -2; transition: all 0.5s; }
+        #bgCanvas { position: fixed; inset: 0; z-index: -1; }
+        .scanlines { position: fixed; inset: 0; background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.1) 50%, rgba(0,0,0,0.1)); background-size: 100% 4px; pointer-events: none; z-index: 9999; opacity: 0.4; }
+        
+        /* WINDOW SYSTEM */
+        .window { 
+            position: absolute; background: rgba(10, 15, 30, 0.8); backdrop-filter: blur(20px); 
+            border: 1px solid rgba(255,255,255,0.1); border-top: 1px solid rgba(255,255,255,0.2);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.8), inset 0 0 0 1px rgba(255,255,255,0.05);
+            border-radius: 10px; display: flex; flex-direction: column; 
+            transition: opacity 0.2s, transform 0.2s, box-shadow 0.2s; min-width: 320px; min-height: 200px;
+            opacity: 0; pointer-events: none; transform: scale(0.9);
+        }
+        .window.active { opacity: 1; pointer-events: auto; transform: scale(1); box-shadow: 0 0 40px var(--accent), 0 0 100px rgba(0,0,0,0.5); border-color: var(--accent); }
+        .window-header { padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; cursor: grab; background: linear-gradient(90deg, rgba(255,255,255,0.05), transparent); border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .window-header:active { cursor: grabbing; background: rgba(255,255,255,0.1); }
+        .window-content { flex: 1; overflow: auto; padding: 0; position: relative; }
+        .minimized { opacity: 0 !important; transform: translateY(100vh) scale(0) !important; pointer-events: none; }
+
+        /* LOCK SCREEN */
+        #lock-screen { position: fixed; inset: 0; background: #000; z-index: 20000; display: flex; flex-direction: column; justify-content: center; align-items: center; transition: opacity 0.5s; }
+        
+        /* DOCK */
+        #dock { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(10, 10, 15, 0.6); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.1); padding: 10px 20px; border-radius: 20px; display: flex; gap: 12px; z-index: 1000; box-shadow: 0 10px 30px rgba(0,0,0,0.5); transition: 0.3s; }
+        .dock-icon { width: 50px; height: 50px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; cursor: pointer; transition: 0.2s; position: relative; background: rgba(255,255,255,0.05); color: #ccc; border: 1px solid transparent; }
+        .dock-icon:hover { transform: translateY(-10px) scale(1.1); background: rgba(255,255,255,0.15); color: white; box-shadow: 0 5px 20px var(--accent); border-color: var(--accent); }
+        .dock-icon.active::after { content: ''; position: absolute; bottom: -6px; width: 4px; height: 4px; background: var(--accent); border-radius: 50%; box-shadow: 0 0 5px var(--accent); }
+        .dock-tooltip { position: absolute; top: -35px; background: rgba(0,0,0,0.8); color: var(--accent); padding: 2px 6px; font-size: 10px; border-radius: 4px; opacity: 0; transition: 0.2s; pointer-events: none; border: 1px solid var(--accent); font-family: 'Share Tech Mono'; }
+        .dock-icon:hover .dock-tooltip { opacity: 1; top: -45px; }
+
+        /* STEALTH */
+        #stealth-layer { display: none; position: fixed; inset: 0; background: #fff; color: #000; z-index: 50000; font-family: sans-serif; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; } td, th { border: 1px solid #ccc; padding: 4px; }
+
+        /* INPUTS */
+        input, textarea { background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); color: var(--accent); outline: none; transition: 0.3s; }
+        input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 15px var(--accent); background: rgba(0,0,0,0.5); }
+
+        /* SCROLLBAR */
+        ::-webkit-scrollbar { width: 5px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 3px; }
+    </style>
+</head>
+<body onload="bootOS()">
+
+    <div class="scanlines"></div>
+    <div id="wallpaper"></div>
+    <canvas id="bgCanvas"></canvas>
+
+    <div id="stealth-layer">
+        <div class="bg-[#217346] text-white p-2 text-xs flex justify-between"><span>Excel - Q1_Data.xlsx</span><span>User: Admin</span></div>
+        <div class="bg-[#f3f2f1] border-b border-gray-300 p-2 text-xs flex gap-4 text-gray-700"><span>File</span><span>Home</span><span>Insert</span><span>Data</span><span>Review</span></div>
+        <div class="p-8">
+            <h1 class="text-2xl font-bold mb-4 text-slate-800">Operational Budget 2025</h1>
+            <table class="w-full border-collapse text-xs border border-gray-300">
+                <tr class="bg-gray-100"><th>ID</th><th>Category</th><th>Amount</th><th>Status</th></tr>
+                <tr><td class="border p-2">OP-01</td><td class="border p-2">Infrastructure</td><td class="border p-2">$25,000</td><td class="border p-2 text-green-600">Approved</td></tr>
+                <tr><td class="border p-2">OP-02</td><td class="border p-2">Licensing</td><td class="border p-2">$4,200</td><td class="border p-2 text-orange-500">Pending</td></tr>
+            </table>
+        </div>
+        <button onclick="toggleStealth()" class="fixed bottom-4 right-4 bg-gray-200 px-3 py-1 rounded text-xs hover:bg-gray-300 border border-gray-400">Exit View</button>
+    </div>
+
+    <div id="lock-screen">
+        <div class="w-40 h-40 rounded-full border-2 border-[var(--accent)] flex items-center justify-center mb-8 relative bg-black/50">
+            <div class="absolute inset-0 rounded-full border-t-2 border-white animate-spin"></div>
+            <div class="absolute inset-4 rounded-full border-b-2 border-purple-500 animate-spin-slow"></div>
+            <i class="fa-solid fa-fingerprint text-5xl text-white animate-pulse"></i>
+        </div>
+        <h1 class="text-4xl font-mono text-white tracking-[0.5em] mb-2">PASSGUARD</h1>
+        <div class="text-[var(--accent)] font-mono text-xs mb-8 tracking-widest">BIOMETRIC SECURITY GATE</div>
+        
+        <input type="password" id="pin" placeholder="PIN: 1234" maxlength="4" class="text-center text-3xl text-white bg-transparent border-b-2 border-white/30 w-48 py-2 rounded-lg tracking-[0.5em] focus:border-[var(--accent)] outline-none transition" onkeyup="checkPin(this)">
+        <div id="lock-msg" class="text-red-500 text-xs mt-4 font-bold h-4 tracking-widest"></div>
+    </div>
+
+    <div id="boot-layer" class="fixed inset-0 bg-black z-[30000] flex flex-col items-center justify-center font-mono">
+        <div class="text-[var(--accent)] text-7xl font-mono mb-6 tracking-widest animate-pulse">Ω</div>
+        <div class="text-white text-xs tracking-[0.5em] mb-2">PASSWORD HYGIENE AI LOADED</div>
+        <div class="w-80 h-1 bg-gray-900 rounded overflow-hidden"><div id="boot-bar" class="h-full bg-[var(--accent)] w-0 shadow-[0_0_10px_var(--accent)]"></div></div>
+        <div id="boot-txt" class="mt-4 text-[10px] text-gray-500">INITIALIZING...</div>
+    </div>
+
+    <div id="desktop" class="absolute inset-0 z-10 p-6 pointer-events-none opacity-0 transition duration-1000">
+        
+        <div class="pointer-events-auto absolute top-0 left-0 w-full h-8 bg-black/40 backdrop-blur-md border-b border-white/10 flex justify-between items-center px-6 z-50">
+            <div class="flex items-center gap-4 text-xs font-medium text-slate-300">
+                <span class="font-bold text-white"><i class="fa-solid fa-cube mr-2"></i>Password Hygiene AI</span>
+                <span class="hover:text-[var(--accent)] cursor-pointer transition">System</span>
+                <span class="hover:text-[var(--accent)] cursor-pointer transition">View</span>
+            </div>
+            <div class="flex items-center gap-4 text-xs font-mono text-[var(--accent)]">
+                <span class="text-slate-400">CPU: <span class="text-white">12%</span></span>
+                <span class="text-slate-400">RAM: <span class="text-white">8.4GB</span></span>
+                <span class="text-white bg-white/10 px-2 py-0.5 rounded" id="clock">00:00</span>
+            </div>
+        </div>
+
+        <div class="pointer-events-auto absolute top-12 right-6 w-64 bg-black/40 border border-white/10 backdrop-blur rounded-xl p-4 hover:border-[var(--accent)] transition duration-300 group cursor-pointer" onclick="toggleVoice()">
+            <div class="flex justify-between items-center mb-3">
+                <span class="text-xs font-bold text-white tracking-widest">Password Hygiene AI</span>
+                <div class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+            </div>
+            <div class="text-[10px] text-slate-400 mb-2" id="ai-status">STATUS: STANDBY</div>
+            <div class="h-8 flex items-end justify-between gap-1" id="audio-viz">
+                <div class="w-1 bg-[var(--accent)] h-2 rounded-t transition-all"></div>
+                <div class="w-1 bg-[var(--accent)] h-4 rounded-t transition-all"></div>
+                <div class="w-1 bg-[var(--accent)] h-3 rounded-t transition-all"></div>
+                <div class="w-1 bg-[var(--accent)] h-5 rounded-t transition-all"></div>
+                <div class="w-1 bg-[var(--accent)] h-2 rounded-t transition-all"></div>
+            </div>
+        </div>
+
+        <div id="dock">
+            <div class="dock-icon" onclick="openApp('analyzer')" title="Core"><i class="fa-solid fa-shield-halved"></i><span class="dock-tooltip">Core</span></div>
+            <div class="dock-icon" onclick="openApp('files')" title="Files"><i class="fa-solid fa-folder-open"></i><span class="dock-tooltip">Files</span></div>
+            <div class="dock-icon" onclick="openApp('map')" title="Map"><i class="fa-solid fa-earth-americas"></i><span class="dock-tooltip">Map</span></div>
+            <div class="dock-icon" onclick="openApp('terminal')" title="Shell"><i class="fa-solid fa-terminal"></i><span class="dock-tooltip">Shell</span></div>
+            <div class="dock-icon" onclick="openApp('notes')" title="Notes"><i class="fa-solid fa-file-lines"></i><span class="dock-tooltip">Notes</span></div>
+            <div class="dock-icon" onclick="openApp('wifi')" title="WiFi"><i class="fa-solid fa-wifi"></i><span class="dock-tooltip">WiFi</span></div>
+            <div class="dock-icon" onclick="openApp('game')" title="Decrypt"><i class="fa-solid fa-gamepad"></i><span class="dock-tooltip">Game</span></div>
+            <div class="dock-icon" onclick="openApp('settings')" title="Config"><i class="fa-solid fa-gear"></i><span class="dock-tooltip">Config</span></div>
+            <div class="w-[1px] h-6 bg-white/20 my-auto"></div>
+            <div class="dock-icon text-red-500" onclick="toggleStealth()"><i class="fa-solid fa-triangle-exclamation"></i><span class="dock-tooltip">Panic</span></div>
+        </div>
+
+    </div>
+
+    <div id="windows-layer" class="absolute inset-0 pointer-events-none z-20"></div>
+
+    <script>
+        // === 1. SYSTEM CONFIGURATION & APPS ===
+        const APPS = {
+            analyzer: {
+                title: "QUANTUM ANALYZER", icon: "fa-shield-halved", width: 600, height: 500,
+                html: `
+                <div class="p-6 flex flex-col gap-6 h-full bg-[#050505]/90">
+                    <input type="text" id="passInput" placeholder="ENTER SECURE SEQUENCE" class="w-full bg-black border-b-2 border-slate-700 p-4 text-center text-xl text-white font-mono outline-none focus:border-[var(--accent)] transition-all rounded-t-lg" oninput="analyze(this.value)">
+                    <div class="flex justify-center h-40 items-center">
+                        <div class="w-32 h-32 border-4 border-dashed border-slate-700 rounded-full flex items-center justify-center relative" id="shield-ring">
+                            <div class="absolute inset-0 rounded-full border border-white/10 animate-spin-slow"></div>
+                            <span class="text-4xl font-mono" id="scoreVal">0</span>
+                        </div>
+                    </div>
+                    <div class="text-center"><div id="scoreTxt" class="text-xs font-bold text-red-500 tracking-[0.5em] mt-2">UNSECURED</div></div>
+                    <div class="grid grid-cols-2 gap-4 text-center text-xs font-mono"><div class="bg-white/5 p-2 rounded border border-white/10"><div class="text-slate-400">ENTROPY</div><div id="entVal" class="text-lg text-[var(--accent)]">0 bits</div></div><div class="bg-white/5 p-2 rounded border border-white/10"><div class="text-slate-400">TIME</div><div id="timeVal" class="text-lg text-red-500">INSTANT</div></div></div>
+                    <div class="flex gap-2 mt-auto"><button onclick="generate()" class="flex-1 py-2 border border-[var(--accent)] text-[var(--accent)] text-xs hover:bg-[var(--accent)] hover:text-black rounded transition">AUTO-GENERATE</button><button onclick="document.getElementById('passInput').value='';analyze('')" class="flex-1 py-2 border border-red-500 text-red-500 text-xs hover:bg-red-500 hover:text-black rounded transition">PURGE</button></div>
+                </div>`
+            },
+            files: {
+                title: "FILE SYSTEM", icon: "fa-folder-open", width: 550, height: 400,
+                html: `<div class="flex h-full text-xs font-mono bg-[#0a0f15]"><div class="w-32 border-r border-white/10 p-2 text-slate-400 space-y-1 bg-black/20"><div class="hover:bg-white/5 p-1 cursor-pointer text-[var(--accent)] font-bold">/ROOT</div><div class="hover:bg-white/5 p-1 cursor-pointer pl-3">SYSTEM</div><div class="hover:bg-white/5 p-1 cursor-pointer pl-3">USERS</div></div><div class="flex-1 p-4 grid grid-cols-4 gap-2 content-start overflow-y-auto" id="file-grid"></div></div>`
+            },
+            map: {
+                title: "THREAT MAP", icon: "fa-earth-americas", width: 500, height: 400,
+                html: `<div class="relative h-full bg-black"><canvas id="mapCanvas" class="w-full h-full"></canvas><div class="absolute bottom-2 left-2 text-[9px] font-mono text-[var(--accent)] bg-black/80 p-1 border-l-2 border-[var(--accent)]" id="map-log">SCANNING...</div></div>`
+            },
+            terminal: {
+                title: "ROOT TERMINAL", icon: "fa-terminal", width: 500, height: 350,
+                html: `<div class="bg-black/95 p-3 h-full font-mono text-xs text-green-500 flex flex-col"><div id="term-out" class="flex-1 overflow-y-auto mb-2 opacity-80 space-y-1"><p>Zenith Kernel Loaded.</p><p>Type 'help' for commands.</p></div><div class="flex gap-2 border-t border-white/10 pt-2"><span class="text-white">root@zenith:~#</span><input type="text" id="term-in" class="bg-transparent border-none text-green-500 flex-1 focus:ring-0 shadow-none p-0 outline-none" onkeydown="handleTerm(event)"></div></div>`
+            },
+            notes: {
+                title: "SECURE NOTES", icon: "fa-file-lines", width: 400, height: 400,
+                html: `<div class="flex flex-col h-full bg-[#1a1a1a]"><textarea id="note-area" class="flex-1 bg-transparent text-white p-4 text-xs font-mono outline-none resize-none" placeholder="Encrypted storage..."></textarea><div class="p-2 border-t border-white/10 flex justify-between"><span class="text-[9px] text-slate-500" id="save-status">Synced</span><button onclick="saveNote()" class="text-[9px] bg-white/10 px-2 py-1 rounded hover:bg-white/20 text-white">SAVE</button></div></div>`
+            },
+            wifi: {
+                title: "WIFI SNIFFER", icon: "fa-wifi", width: 400, height: 350,
+                html: `<div class="bg-[#050505] p-4 h-full flex flex-col"><div class="flex justify-between text-slate-500 border-b border-white/10 pb-2 mb-2 text-xs"><span>SSID</span><span>SIGNAL</span><span>SEC</span></div><div id="wifi-list" class="space-y-2 flex-1 overflow-y-auto"></div><button onclick="scanWifi()" class="w-full mt-2 border border-white/20 text-white py-2 hover:bg-white/10 transition text-xs rounded">SCAN AREA</button><button onclick="crackWifi()" class="w-full mt-2 border border-red-500 text-red-500 py-2 hover:bg-red-500 hover:text-black transition text-xs rounded font-bold">INJECT PACKETS</button></div>`
+            },
+            game: {
+                title: "NEURAL DECRYPT", icon: "fa-gamepad", width: 400, height: 450,
+                html: `<div class="p-4 bg-[#0a0510] h-full flex flex-col"><div class="flex justify-between mb-4 p-2 bg-white/5 rounded"><span class="text-[var(--accent)] font-bold">TARGET: <span id="game-target" class="text-white">??</span></span><span class="text-red-500 font-mono" id="game-timer">30s</span></div><div id="hex-grid" class="grid grid-cols-5 gap-2 flex-1 content-start overflow-y-auto pr-1"></div><button onclick="initGame()" class="mt-4 w-full py-3 bg-[var(--accent)]/20 border border-[var(--accent)] text-[var(--accent)] font-bold text-xs hover:bg-[var(--accent)] hover:text-black transition rounded">INITIALIZE SEQUENCE</button></div>`
+            },
+            settings: {
+                title: "SETTINGS", icon: "fa-gear", width: 300, height: 350,
+                html: `<div class="p-4 space-y-4 text-xs text-slate-300 bg-[#111] h-full"><div><div class="mb-2 font-bold text-white">ACCENT COLOR</div><div class="flex gap-2"><div class="w-6 h-6 rounded bg-[#00f3ff] cursor-pointer ring-1 ring-white/20 hover:scale-110 transition" onclick="setTheme('#00f3ff')"></div><div class="w-6 h-6 rounded bg-[#ff003c] cursor-pointer ring-1 ring-white/20 hover:scale-110 transition" onclick="setTheme('#ff003c')"></div><div class="w-6 h-6 rounded bg-[#ffd700] cursor-pointer ring-1 ring-white/20 hover:scale-110 transition" onclick="setTheme('#ffd700')"></div><div class="w-6 h-6 rounded bg-[#bc13fe] cursor-pointer ring-1 ring-white/20 hover:scale-110 transition" onclick="setTheme('#bc13fe')"></div></div></div><div><div class="mb-2 font-bold text-white">WALLPAPER</div><button class="w-full text-left p-1 hover:bg-white/5" onclick="setWall(1)">Nebula</button><button class="w-full text-left p-1 hover:bg-white/5" onclick="setWall(2)">Cyber City</button></div><div class="mt-8"><button onclick="localStorage.clear();location.reload()" class="w-full border border-red-500 text-red-500 py-1 hover:bg-red-500 hover:text-white">FACTORY RESET</button></div></div>`
+            }
+        };
+
+        // === 2. BOOT & PERSISTENCE ===
+        function bootOS() {
+            const savedTheme = localStorage.getItem('theme'); if(savedTheme) setTheme(savedTheme);
+            const savedWall = localStorage.getItem('wall'); if(savedWall) setWall(savedWall);
+            const savedNote = localStorage.getItem('secureNote');
+            
+            let p = 0; const bar = document.getElementById('boot-bar'); const txt = document.getElementById('boot-txt');
+            const int = setInterval(() => {
+                p += Math.random()*4; if(p>100) p=100; bar.style.width = p+"%";
+                if(p>30) txt.innerText = "LOADING QUANTUM MODULES...";
+                if(p>80) txt.innerText = "VERIFYING BIOMETRICS...";
+                if(p===100) {
+                    clearInterval(int);
+                    setTimeout(() => {
+                        document.getElementById('boot-layer').style.display='none';
+                        document.getElementById('lock-screen').style.display='flex';
+                        if(savedNote && document.getElementById('note-area')) document.getElementById('note-area').value = savedNote;
+                        initAudioViz();
+                    }, 500);
+                }
+            }, 30);
+        }
+
+        function checkPin(input) {
+            if(input.value === "1234") {
+                playSound('open');
+                document.getElementById('lock-screen').style.opacity = 0;
+                setTimeout(() => {
+                    document.getElementById('lock-screen').style.display = 'none';
+                    document.getElementById('desktop').style.opacity = 1;
+                    document.getElementById('desktop').style.pointerEvents = 'auto';
+                    openApp('analyzer');
+                    initMap();
+                }, 500);
+            } else if (input.value.length === 4) {
+                document.getElementById('lock-msg').innerText = "ACCESS DENIED";
+                input.value = "";
+                input.classList.add('animate-pulse');
+                setTimeout(()=>input.classList.remove('animate-pulse'), 500);
+                playSound('alert');
+            }
+        }
+
+        // === 3. WINDOW MANAGER ===
+        let zIndex = 100;
+        function openApp(appId) {
+            const winId = `win-${appId}`;
+            if(document.getElementById(winId)) {
+                const w = document.getElementById(winId);
+                w.style.display = 'flex'; w.classList.remove('minimized');
+                w.style.transform = "scale(0.95)";
+                setTimeout(() => w.style.transform = "scale(1)", 50);
+                focusWin(w); playSound('open');
+                return;
+            }
+
+            const app = APPS[appId];
+            const win = document.createElement('div');
+            win.id = winId; win.className = 'window active';
+            win.style.width = app.width + 'px'; win.style.height = app.height + 'px';
+            win.style.top = (10 + Math.random()*10) + '%'; win.style.left = (15 + Math.random()*10) + '%';
+            win.style.zIndex = ++zIndex;
+            
+            win.innerHTML = `
+                <div class="window-header" onmousedown="dragStart(event, '${winId}')">
+                    <div class="flex items-center gap-2 text-[var(--accent)]"><i class="fa-solid ${app.icon}"></i> <span class="text-xs font-bold text-white tracking-wider">${app.title}</span></div>
+                    <div class="flex gap-2">
+                        <div class="w-3 h-3 bg-yellow-500 rounded-full cursor-pointer hover:opacity-80" onclick="minWin('${winId}')"></div>
+                        <div class="w-3 h-3 bg-red-500 rounded-full cursor-pointer hover:opacity-80" onclick="closeWin('${winId}')"></div>
+                    </div>
+                </div>
+                <div class="window-content">${app.html}</div>
+            `;
+            document.getElementById('windows-layer').appendChild(win);
+            win.onmousedown = () => focusWin(win);
+            
+            const dockIcon = document.querySelector(`.dock-icon[onclick="openApp('${appId}')"]`);
+            if(dockIcon) dockIcon.classList.add('active');
+
+            if(appId === 'map') initMap();
+            if(appId === 'files') renderFiles();
+            if(appId === 'notes') {
+                const sn = localStorage.getItem('secureNote');
+                if(sn) document.getElementById('note-area').value = sn;
+                document.getElementById('note-area').addEventListener('input', saveNote);
+            }
+        }
+
+        function closeWin(id) {
+            const win = document.getElementById(id);
+            win.style.transform = "scale(0.9)"; win.style.opacity = 0;
+            setTimeout(() => win.remove(), 200);
+            const appId = id.replace('win-', '');
+            const dockIcon = document.querySelector(`.dock-icon[onclick="openApp('${appId}')"]`);
+            if(dockIcon) dockIcon.classList.remove('active');
+            playSound('close');
+        }
+
+        function minWin(id) {
+            document.getElementById(id).classList.remove('active');
+            document.getElementById(id).classList.add('minimized');
+        }
+
+        function focusWin(el) {
+            zIndex++; el.style.zIndex = zIndex;
+            document.querySelectorAll('.window').forEach(w => {
+                w.classList.remove('active');
+                w.style.borderColor = "rgba(255,255,255,0.1)";
+            });
+            el.classList.add('active');
+            el.style.borderColor = "var(--accent)";
+        }
+
+        // Drag Logic
+        let dragId = null, offX = 0, offY = 0;
+        function dragStart(e, id) {
+            e.preventDefault(); dragId = id;
+            const win = document.getElementById(id);
+            const rect = win.getBoundingClientRect();
+            offX = e.clientX - rect.left; offY = e.clientY - rect.top;
+            window.addEventListener('mousemove', dragMove);
+            window.addEventListener('mouseup', dragEnd);
+            focusWin(win);
+        }
+        function dragMove(e) {
+            if(!dragId) return;
+            const win = document.getElementById(dragId);
+            win.style.left = (e.clientX - offX) + 'px';
+            win.style.top = (e.clientY - offY) + 'px';
+        }
+        function dragEnd() {
+            dragId = null;
+            window.removeEventListener('mousemove', dragMove);
+            window.removeEventListener('mouseup', dragEnd);
+        }
+
+        // === 4. APP LOGIC ===
+        
+        // Analyzer
+        function analyze(pwd) {
+            playSound('key');
+            if(!pwd) { document.getElementById('scoreVal').innerText="0"; return; }
+            let pool=0;
+            if(/[a-z]/.test(pwd)) pool+=26; if(/[A-Z]/.test(pwd)) pool+=26;
+            if(/[0-9]/.test(pwd)) pool+=10; if(/[^a-zA-Z0-9]/.test(pwd)) pool+=32;
+            const entropy = Math.log2(Math.pow(pool||1, pwd.length));
+            let score = Math.min(100, Math.floor(entropy * 0.8));
+            
+            document.getElementById('scoreVal').innerText = score;
+            document.getElementById('entVal').innerText = Math.floor(entropy) + "b";
+            
+            let col = "#ff003c", txt = "CRITICAL";
+            if(score>50) { col="#ffd700"; txt="MODERATE"; } if(score>80) { col="#00f3ff"; txt="FORTRESS"; }
+            
+            document.getElementById('scoreTxt').innerText = txt;
+            document.getElementById('scoreTxt').style.color = col;
+            document.documentElement.style.setProperty('--accent', col);
+            document.getElementById('shield-ring').style.borderColor = col;
+            document.getElementById('shield-ring').style.boxShadow = `0 0 20px ${col}`;
+
+            const sec = Math.pow(2, entropy) / 1e12; 
+            let t = "INSTANT";
+            if(sec > 31536000) t = Math.floor(sec/31536000)+" YRS";
+            else if(sec > 86400) t = Math.floor(sec/86400)+" DAYS";
+            document.getElementById('timeVal').innerText = t;
+        }
+        function generate() {
+            const c="ABCabc123!@#$"; let r=""; for(let i=0;i<20;i++) r+=c.charAt(Math.floor(Math.random()*c.length));
+            document.getElementById('passInput').value=r; analyze(r);
+        }
+
+        // Files
+        function renderFiles() {
+            setTimeout(() => {
+                const grid = document.getElementById('file-grid');
+                if(!grid) return;
+                const files = [
+                    {n: 'passwords.db', i: 'fa-lock'}, {n: 'config.sys', i: 'fa-gear'}, 
+                    {n: 'notes.txt', i: 'fa-file-lines'}, {n: 'network.log', i: 'fa-file-code'}
+                ];
+                grid.innerHTML = files.map(f => `
+                    <div class="text-center p-2 hover:bg-white/10 rounded cursor-pointer group">
+                        <div class="text-2xl mb-1 text-slate-400 group-hover:text-white"><i class="fa-solid ${f.i}"></i></div>
+                        <div class="text-[10px] text-slate-500 group-hover:text-[var(--accent)]">${f.n}</div>
+                    </div>
+                `).join('');
+            }, 100);
+        }
+
+        // Map
+        function initMap() {
+            const c = document.getElementById('mapCanvas');
+            if(!c) return;
+            const ctx = c.getContext('2d');
+            c.width = 500; c.height = 400;
+            let dots=[]; for(let i=0;i<100;i++) dots.push({x:Math.random()*500,y:Math.random()*400,r:Math.random()*2});
+            function draw() {
+                ctx.clearRect(0,0,500,400);
+                dots.forEach(d=>{
+                    ctx.beginPath(); ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent');
+                    ctx.arc(d.x,d.y,1.5,0,Math.PI*2); ctx.fill();
+                    if(Math.random()>0.99) {
+                        ctx.strokeStyle="red"; ctx.beginPath(); ctx.moveTo(250,200); ctx.lineTo(d.x,d.y); ctx.stroke();
+                        document.getElementById('map-log').innerText = `ATTACK: ${Math.floor(Math.random()*999)}`;
+                    }
+                });
+                requestAnimationFrame(draw);
+            }
+            draw();
+        }
+
+        // WiFi
+        function scanWifi() {
+            const list = document.getElementById('wifi-list');
+            list.innerHTML = "<div class='text-[var(--accent)] animate-pulse'>SCANNING...</div>";
+            setTimeout(() => {
+                list.innerHTML = "";
+                for(let i=0; i<5; i++) {
+                    list.innerHTML += `<div class="flex justify-between border-b border-white/5 pb-1 p-1 hover:bg-white/5 cursor-pointer"><span>SSID_${Math.floor(Math.random()*999)}</span><span class="text-green-500">WPA2</span></div>`;
+                }
+            }, 1000);
+        }
+        function crackWifi() { alert("INJECTING PACKETS... SUCCESS"); }
+
+        // Decrypt Game
+        let gameTarget="";
+        function initGame() {
+            const grid = document.getElementById('hex-grid'); grid.innerHTML = "";
+            const chars = "0123456789ABCDEF";
+            gameTarget = chars[Math.floor(Math.random()*16)] + chars[Math.floor(Math.random()*16)];
+            document.getElementById('game-target').innerText = gameTarget;
+            
+            for(let i=0; i<30; i++) {
+                const hex = chars[Math.floor(Math.random()*16)] + chars[Math.floor(Math.random()*16)];
+                const btn = document.createElement('div');
+                btn.className = "text-center p-2 border border-slate-700 hover:bg-[var(--accent)] hover:text-black cursor-pointer text-xs font-mono transition rounded";
+                btn.innerText = hex;
+                btn.onclick = () => {
+                    if(hex === gameTarget) { btn.style.background = "#00ff41"; alert("ACCESS GRANTED"); }
+                    else { btn.style.background = "#ff003c"; btn.style.opacity = "0.5"; }
+                };
+                grid.appendChild(btn);
+            }
+        }
+
+        // Terminal
+        function handleTerm(e) {
+            if(e.key === 'Enter') {
+                const v = e.target.value;
+                const out = document.getElementById('term-out');
+                out.innerHTML += `<div><span class="text-white">root@omega:~#</span> ${v}</div>`;
+                e.target.value = "";
+                if(v==='help') out.innerHTML += "<div class='text-gray-500'>cmds: help, clear, stealth, date</div>";
+                else if(v==='clear') out.innerHTML = "";
+                else if(v==='stealth') toggleStealth();
+                else if(v==='date') out.innerHTML += `<div>${new Date().toString()}</div>`;
+                out.scrollTop = out.scrollHeight;
+            }
+        }
+
+        // === 5. UTILS ===
+        function toggleStealth() {
+            const el = document.getElementById('stealth-excel');
+            el.style.display = el.style.display==='block'?'none':'block';
+        }
+        function setTheme(c) {
+            document.documentElement.style.setProperty('--accent', c);
+            localStorage.setItem('theme', c);
+        }
+        function setWall(id) {
+            const urls = ['https://images.unsplash.com/photo-1451187580459-43490279c0fa?q=80&w=2072', 'https://images.unsplash.com/photo-1534796636912-3b95b3ab5986?q=80&w=2072'];
+            document.getElementById('wallpaper').style.backgroundImage = `url('${urls[id-1]}')`;
+            localStorage.setItem('wall', id);
+        }
+        function saveNote() {
+            localStorage.setItem('secureNote', document.getElementById('note-area').value);
+            const s = document.getElementById('save-status'); s.innerText="Saved"; s.style.color="#00ff41";
+            setTimeout(()=> { s.innerText="Synced"; s.style.color="gray"; }, 2000);
+        }
+
+        // Audio & Voice
+        let audioCtx, voiceOn=false;
+        function initAudio() { if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }
+        function playSound(t) {
+            if(!audioCtx) return;
+            const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.connect(g); g.connect(audioCtx.destination);
+            o.frequency.value = t==='key'?800:(t==='open'?300:150);
+            g.gain.value=0.01; g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+0.1);
+            o.start(); o.stop(audioCtx.currentTime+0.1);
+        }
+        function toggleVoice() {
+            voiceOn=!voiceOn;
+            document.getElementById('ai-status').innerText = voiceOn ? "ONLINE" : "STANDBY";
+            if(voiceOn) { const u=new SpeechSynthesisUtterance("Neural Link Active."); u.pitch=0.8; window.speechSynthesis.speak(u); }
+        }
+        function initAudioViz() {
+            const viz = document.getElementById('audio-viz');
+            for(let i=0; i<10; i++) {
+                const b = document.createElement('div');
+                b.className = "w-1 bg-[var(--accent)] rounded-t";
+                b.style.height = "20%";
+                viz.appendChild(b);
+            }
+            setInterval(() => {
+                if(voiceOn) {
+                    Array.from(viz.children).forEach(b => b.style.height = (Math.random()*100)+"%");
+                }
+            }, 100);
+        }
+
+        // Background Particles
+        const c = document.getElementById('bgCanvas'), ctx = c.getContext('2d');
+        c.width = window.innerWidth; c.height = window.innerHeight;
+        let stars=[]; for(let i=0;i<100;i++) stars.push({x:Math.random()*c.width,y:Math.random()*c.height,s:Math.random()*2});
+        function animBg() {
+            ctx.clearRect(0,0,c.width,c.height); ctx.fillStyle="#fff";
+            stars.forEach(s=>{ s.y-=s.s; if(s.y<0) s.y=c.height; ctx.globalAlpha=Math.random()*0.5; ctx.beginPath(); ctx.arc(s.x,s.y,1,0,Math.PI*2); ctx.fill(); });
+            requestAnimationFrame(animBg);
+        }
+        animBg();
+
+        setInterval(() => document.getElementById('clock').innerText = new Date().toLocaleTimeString(), 1000);
+    </script>
+</body>
+</html>
